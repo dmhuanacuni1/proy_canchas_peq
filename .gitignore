@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+Lib/
+Scripts/
+Include/
+pyvenv.cfg
+
+# Entorno local (credenciales)
+.env
+.env.local
+pflask/config/correo.env
+pflask/auth/config/correo.env
+
+# Subidas de los clientes (comprobantes de pago): son datos personales, no codigo
+pflask/uploads/
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
