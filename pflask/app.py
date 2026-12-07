@@ -139,6 +139,9 @@ app.register_blueprint(reportes_bp)
 from controllers.notificaciones_controller import notificaciones_bp
 app.register_blueprint(notificaciones_bp)
 
+# Módulo de Analítica (vistas SQL para el dashboard)
+from controllers.analitica_controller import analitica_bp
+app.register_blueprint(analitica_bp)
 
 # Módulo de Reservas, Clientes y Bloqueos
 from controllers.reservas_controller import reservas_bp
