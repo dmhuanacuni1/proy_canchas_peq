@@ -32,6 +32,7 @@ const DashboardPage = () => {
   const [canchas, setCanchas] = useState([]);
   const [pagos, setPagos] = useState([]);
   const [users, setUsers] = useState([]);
+  const [analitica, setAnalitica] = useState(null);
   const [cargando, setCargando] = useState(true);
 
   const [errorMsg, setErrorMsg] = useState("");
@@ -60,6 +61,9 @@ const DashboardPage = () => {
   useEffect(() => {
     const cargarDatos = async () => {
       try {
+        // /analitica es privado del administrador. Si se pidiera siempre, el
+        // 403 de un cliente o empleado tumbaria todo el Promise.all y el
+        // dashboard se quedaria vacio para esos roles.
         // /pagos tambien se restringe al administrador: un empleado o un
         // cliente no tienen por que ver la caja del complejo.
         const [ev, ca, pa] = await Promise.all([
@@ -72,7 +76,12 @@ const DashboardPage = () => {
         setPagos(pa.data || []);
         if (esAdmin) {
           try {
-            setUsers(await authService.obtenerUsuarios());
+            const [an, u] = await Promise.all([
+              api.get("/analitica"),
+              authService.obtenerUsuarios(),
+            ]);
+            setAnalitica(an.data);
+            setUsers(u);
           } catch (e) {
             /* sin permisos */
           }
@@ -134,6 +143,33 @@ const DashboardPage = () => {
   );
   const pctOtro = 100 - pctDisponible - pctMantenimiento;
 
+  // ---------- Analítica (vistas SQL) ----------
+  const MESES_ES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+  const ganancias = analitica?.ganancias_mensuales ?? [];
+  const maxGanancia = Math.max(1, ...ganancias.map((g) => Number(g.ingresos) || 0));
+
+  // Resumen del mes en curso (lo calcula el backend con la misma vista).
+  const mesActual = analitica?.mes_actual ?? null;
+  const claveMesActual = mesActual?.mes ? String(mesActual.mes).slice(0, 7) : null;
+  const nombreMesActual = mesActual?.mes
+    ? `${MESES_ES[Number(String(mesActual.mes).slice(5, 7)) - 1] || ""} ${String(mesActual.mes).slice(0, 4)}`.trim()
+    : "";
+
+  const empleados = analitica?.empleados ?? [];
+  const maxRecaudado = Math.max(1, ...empleados.map((e) => Number(e.total_recaudado) || 0));
+
+  const topCanchas = analitica?.top_canchas ?? [];
+  const maxCancha = Math.max(1, ...topCanchas.map((c) => Number(c.reservas) || 0));
+
+  const metodos = analitica?.pagos_por_metodo ?? [];
+  const saldos = analitica?.saldos_clientes ?? [];
+  const negativos = saldos.filter((s) => s.saldo_pendiente > 0);
+  const totalPorCobrar = negativos.reduce((acc, s) => acc + Number(s.saldo_pendiente || 0), 0);
+
+  const fmtMes = (m) => {
+    const [y, mo] = String(m).split("-");
+    return `${MESES_ES[Number(mo) - 1] || mo} ${String(y).slice(2)}`;
+  };
   const fmtBs = (n) => "Bs " + Number(n || 0).toFixed(2);
 
   const fmt = (s) => {
@@ -437,7 +473,249 @@ const DashboardPage = () => {
               </div>
             )}
           </div>
-          <div className="grid bottom">
+
+          {/* ---------- PANELES ANALÍTICOS (vistas SQL) ---------- */}
+          {esAdmin && (
+            <>
+          <div className="header-row" style={{ marginTop: "30px", marginBottom: "12px" }}>
+            <h2>Analítica del complejo</h2>
+            <span className="hint" style={{ margin: 0 }}>
+              Vistas: ganancias, empleados, canchas, pagos y saldos
+            </span>
+          </div>
+
+          {/* Resumen de HOY */}
+          <div className="grid stats" style={{ marginBottom: "18px" }}>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Ingresos de hoy</span>
+                <span>⌛</span>
+              </div>
+              <div className="stat-num">{fmtBs(ingresosHoy)}</div>
+              <span className="stat-foot">Pagos aprobados hoy</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Pagos de hoy</span>
+                <span>⌛</span>
+              </div>
+              <div className="stat-num">{pagosHoy.length}</div>
+              <span className="stat-foot">{pagosPendientes} pendientes en total</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Ingresos del mes</span>
+                <span>📅</span>
+              </div>
+              <div className="stat-num">{fmtBs(mesActual?.ingresos)}</div>
+              <span className="stat-foot">{nombreMesActual || "Mes actual"}</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Por cobrar del mes</span>
+                <span>📅</span>
+              </div>
+              <div className="stat-num">{fmtBs(mesActual?.por_cobrar)}</div>
+              <span className="stat-foot">{nombreMesActual || "Mes actual"}</span>
+            </div>
+          </div>
+
+          <div className="grid mid">
+            {/* Ganancias mensuales */}
+            <div className="panel">
+              <div className="panel-head">
+                <h3>Ganancias por mes</h3>
+                <span className="hint" style={{ margin: 0 }}>Ingresos</span>
+              </div>
+
+              {mesActual && (
+                <div className="mes-actual-card">
+                  <div className="mes-actual-titulo">
+                    Mes actual · {nombreMesActual || "—"}
+                  </div>
+                  <div className="mes-actual-metricas">
+                    <div>
+                      <span className="mes-actual-num">{fmtBs(mesActual.ingresos)}</span>
+                      <span className="hint" style={{ margin: 0 }}>Ingresos</span>
+                    </div>
+                    <div>
+                      <span className="mes-actual-num">{mesActual.pagos_aprobados}</span>
+                      <span className="hint" style={{ margin: 0 }}>Pagos aprobados</span>
+                    </div>
+                    <div>
+                      <span className="mes-actual-num">{fmtBs(mesActual.por_cobrar)}</span>
+                      <span className="hint" style={{ margin: 0 }}>Por cobrar</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="bars" style={{ height: 160 }}>
+                {ganancias.length === 0 ? (
+                  <p className="hint">Sin datos.</p>
+                ) : (
+                  ganancias.map((g, i) => {
+                    const esMesActual =
+                      claveMesActual && String(g.mes).slice(0, 7) === claveMesActual;
+                    return (
+                      <div className="bar-col" key={i}>
+                        <div className="bar-col-val">Bs {Number(g.ingresos).toFixed(0)}</div>
+                        <div
+                          className={`bar ${esMesActual ? "active" : ""}`}
+                          style={{
+                            height: `${(Number(g.ingresos) / maxGanancia) * 100}%`,
+                            background: esMesActual ? "var(--yellow)" : undefined,
+                          }}
+                          title={`${fmtMes(g.mes)}: ${fmtBs(g.ingresos)}`}
+                        />
+                        <span style={esMesActual ? { fontWeight: 700, color: "var(--yellow)" } : undefined}>
+                          {fmtMes(g.mes)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Productividad de empleados */}
+            <div className="panel">
+              <div className="panel-head">
+                <h3>Productividad de empleados</h3>
+                <span className="hint" style={{ margin: 0 }}>Recaudado</span>
+              </div>
+              <div>
+                {empleados.length === 0 ? (
+                  <p className="hint">Sin datos.</p>
+                ) : (
+                  empleados.map((e) => (
+                    <div className="hbar-row" key={e.nombre_empleado}>
+                      <div className="hbar-label">
+                        <span>{e.nombre_empleado}</span>
+                        <b>{fmtBs(e.total_recaudado)}</b>
+                      </div>
+                      <div className="hbar-track">
+                        <div
+                          className="hbar-fill"
+                          style={{
+                            width: `${(Number(e.total_recaudado) / maxRecaudado) * 100}%`,
+                            background: Number(e.por_cobrar) > 0 ? "var(--yellow)" : "var(--primary)",
+                          }}
+                        />
+                      </div>
+                      <div className="hbar-meta">
+                        {e.pagos_procesados} pagos · {e.cargo}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Métodos de pago */}
+            <div className="panel">
+              <div className="panel-head">
+                <h3>Métodos de pago</h3>
+                <span className="hint" style={{ margin: 0 }}>Monto total</span>
+              </div>
+              <div>
+                {metodos.length === 0 ? (
+                  <p className="hint">Sin datos.</p>
+                ) : (
+                  metodos.map((m) => (
+                    <div className="hbar-row" key={m.metodo_pago}>
+                      <div className="hbar-label">
+                        <span className="capitalize">{m.metodo_pago}</span>
+                        <b>{fmtBs(m.total)}</b>
+                      </div>
+                      <div className="hbar-track">
+                        <div
+                          className="hbar-fill"
+                          style={{
+                            width: `${(Number(m.total) / Math.max(1, ...metodos.map((x) => Number(x.total)))) * 100}%`,
+                            background: "var(--color-primary)",
+                          }}
+                        />
+                      </div>
+                      <div className="hbar-meta">{m.cantidad} pagos</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid bottom" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            {/* Canchas más utilizadas */}
+            <div className="panel">
+              <div className="panel-head">
+                <h3>Canchas más utilizadas</h3>
+                <span className="hint" style={{ margin: 0 }}>Reservas</span>
+              </div>
+              <div>
+                {topCanchas.length === 0 ? (
+                  <p className="hint">Sin datos.</p>
+                ) : (
+                  topCanchas.slice(0, 6).map((c) => (
+                    <div className="hbar-row" key={c.nombre_cancha}>
+                      <div className="hbar-label">
+                        <span>{c.nombre_cancha}</span>
+                        <b>{c.reservas}</b>
+                      </div>
+                      <div className="hbar-track">
+                        <div
+                          className="hbar-fill"
+                          style={{
+                            width: `${(Number(c.reservas) / maxCancha) * 100}%`,
+                            background: "var(--blue)",
+                          }}
+                        />
+                      </div>
+                      <div className="hbar-meta">{c.tipo_deporte}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Saldos por cobrar */}
+            <div className="panel">
+              <div className="panel-head">
+                <h3>Por cobrar a clientes</h3>
+                <span className="hint" style={{ margin: 0 }}>{fmtBs(totalPorCobrar)}</span>
+              </div>
+              <div>
+                {negativos.length === 0 ? (
+                  <p className="hint">Sin saldos pendientes.</p>
+                ) : (
+                  negativos.slice(0, 6).map((s) => (
+                    <div className="hbar-row" key={s.nombre_cliente}>
+                      <div className="hbar-label">
+                        <span>{s.nombre_cliente}</span>
+                        <b>{fmtBs(s.saldo_pendiente)}</b>
+                      </div>
+                      <div className="hbar-track">
+                        <div
+                          className="hbar-fill"
+                          style={{
+                            width: `${(Number(s.saldo_pendiente) / Math.max(1, ...negativos.map((x) => Number(x.saldo_pendiente)))) * 100}%`,
+                            background: "var(--red)",
+                          }}
+                        />
+                      </div>
+                      <div className="hbar-meta">
+                        pagado {fmtBs(s.total_pagado)} de {fmtBs(s.total_comprometido)}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+            </>
+          )}
+
+          <div className="grid bottom">
             {/* Lista de usuarios / equipo (solo administrador) */}
             {esAdmin && (
               <div className="panel">

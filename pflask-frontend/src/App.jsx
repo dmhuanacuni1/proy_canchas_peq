@@ -6,6 +6,7 @@ import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import ReservasPage from './pages/ReservasPage';
 import ReportesPage from './pages/ReportesPage';
+import AnaliticaPage from './pages/AnaliticaPage';
 import PagosPage from './pages/PagosPage.tsx';
 import NotificacionesPage from './pages/NotificacionesPage.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -120,6 +121,23 @@ function App() {
             ]}
           >
             <ReportesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ============================================
+          ANALITICA DE DATOS (solo admin)
+          ============================================ */}
+      <Route
+        path="/analitica"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              'admin',
+              'administrador'
+            ]}
+          >
+            <AnaliticaPage />
           </ProtectedRoute>
         }
       />

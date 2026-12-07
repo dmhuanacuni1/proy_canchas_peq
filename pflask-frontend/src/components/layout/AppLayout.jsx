@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { to: "/admin/canchas", label: "Canchas", ic: "◉", roles: ROLES_ADMIN_UI },
   { to: "/admin/eventos", label: "Administración", ic: "◔", roles: ROLES_OPERACION_UI },
   { to: "/reportes", label: "Reportes", ic: "📊", roles: ROLES_ADMIN_UI },
+  { to: "/analitica", label: "Analitica", ic: "◧", roles: ROLES_ADMIN_UI },
 ];
 
 export const AppLayout = ({ children, title = "Panel", subtitle = "" }) => {
