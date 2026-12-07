@@ -1,3 +1,4 @@
+// Servicio de analitica (Iteracion 7) - entrega de Gabriela Erin Fernandez Chambi.
 import { api } from "./api";
 
 export type TipoAnalisis = "reservas" | "pagos" | "canchas" | "clientes";
